@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARUNA-SAT | Pemantauan Bencana Alam - Universitas Muhammadiyah Malang</title>
+
+  <!-- Library Eksternal: Leaflet Maps, MQTT.js, Chart.js -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #060b18;
+      --bg-glow-1: rgba(56, 189, 248, 0.16);
+      --bg-glow-2: rgba(99, 102, 241, 0.16);
+      --glass: rgba(15, 23, 46, 0.72);
+      --glass-border: rgba(148, 163, 184, 0.2);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 10% 8%, var(--bg-glow-1), transparent 38%),
+        radial-gradient(circle at 90% 10%, var(--bg-glow-2), transparent 40%),
+        var(--bg-dark);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 18px;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+    }
+
+    /* ================= HEADER ================= */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      padding: 18px 24px;
+      border-radius: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .brand-title {
+      font-size: 1.85rem;
+      font-weight: 900;
+      letter-spacing: 1.6px;
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #e0f2fe);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      letter-spacing: 0.3px;
+    }
+
+    .brand-univ {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--accent);
+      letter-spacing: 0.4px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--danger);
+      transition: 0.3s;
+    }
+
+    .dot.online {
+      background: var(--ok);
+      box-shadow: 0 0 12px var(--ok);
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 12px;
+      padding: 9px 15px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: 0.2s ease;
+    }
+
+    .btn-audio {
+      background: rgba(30, 41, 59, 0.92);
+      color: var(--text);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+
+    .btn-audio.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #38bdf8;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    }
+
+    .btn-admin {
+      background: linear-gradient(135deg, #312e81, #4f46e5);
+      color: #eef2ff;
+    }
+
+    .btn-admin:hover,
+    .btn-audio:hover {
+      filter: brightness(1.12);
+      transform: translateY(-1px);
+    }
+
+    /* ================= SLIDER MODERN ================= */
+    .slider-wrapper {
+      position: relative;
+      overflow: hidden;
+      border-radius: 24px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass);
+      margin-bottom: 18px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32);
+    }
+
+    .slider-track {
+      display: flex;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide {
+      min-width: 100%;
+      padding: 26px 46px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .slide-1 {
+      background: linear-gradient(125deg, rgba(14, 165, 233, 0.24), rgba(15, 23, 42, 0.92) 58%, rgba(99, 102, 241, 0.22));
+    }
+    .slide-2 {
+      background: linear-gradient(125deg, rgba(239, 68, 68, 0.24), rgba(15, 23, 42, 0.92) 58%, rgba(245, 158, 11, 0.2));
+    }
+    .slide-3 {
+      background: linear-gradient(125deg, rgba(34, 197, 94, 0.22), rgba(15, 23, 42, 0.92) 58%, rgba(56, 189, 248, 0.22));
+    }
+
+    .slide-content {
+      max-width: 760px;
+    }
+
+    .slide-tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      margin-bottom: 10px;
+    }
+
+    .slide h2 {
+      font-size: 1.38rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+
+    .slide p {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      line-height: 1.55;
+    }
+
+    .slide-icon {
+      width: 78px;
+      height: 78px;
+      flex-shrink: 0;
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.4rem;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.22);
+    }
+
+    .slider-nav {
+      position: absolute;
+      bottom: 12px;
+      right: 22px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slider-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.45);
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    .slider-dot.active {
+      width: 26px;
+      background: var(--accent);
+    }
+
+    .slider-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      padding: 0;
+      background: rgba(15, 23, 42, 0.65);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+    }
+
+    .slider-arrow:hover {
+      background: rgba(56, 189, 248, 0.32);
+    }
+
+    .arrow-prev { left: 10px; }
+    .arrow-next { right: 10px; }
+
+    /* ================= STATUS BANNER ================= */
+    #statusBanner {
+      padding: 14px 20px;
+      border-radius: 16px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      transition: 0.3s;
+    }
+
+    #statusBanner.danger {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: var(--danger);
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.28);
+    }
+
+    .banner-title {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .banner-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* ================= 7 GELEMBUNG SENSOR SEJAJAR ================= */
+    .section-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 0 4px;
+    }
+
+    .section-label h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    .section-label span {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .bubbles-row {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(154px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+      overflow-x: auto;
+      padding: 6px 2px 12px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.45) transparent;
+    }
+
+    .bubble {
+      position: relative;
+      background:
+        radial-gradient(circle at 25% 18%, rgba(255, 255, 255, 0.14), transparent 46%),
+        linear-gradient(155deg, rgba(30, 41, 72, 0.85), rgba(12, 19, 38, 0.9));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 30px;
+      padding: 18px 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 178px;
+      box-shadow:
+        inset 0 1px 2px rgba(255, 255, 255, 0.2),
+        0 10px 24px rgba(0, 0, 0, 0.3);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .bubble:hover {
+      transform: translateY(-4px);
+      border-color: rgba(56, 189, 248, 0.58);
+      box-shadow:
+        inset 0 1px 2px rgba(255, 255, 255, 0.24),
+        0 14px 28px rgba(56, 189, 248, 0.18);
+    }
+
+    .bubble.alert {
+      background:
+        radial-gradient(circle at 25% 18%, rgba(254, 202, 202, 0.22), transparent 46%),
+        linear-gradient(155deg, rgba(153, 27, 27, 0.78), rgba(69, 10, 10, 0.92));
+      border-color: var(--danger);
+      box-shadow: 0 0 24px rgba(239, 68, 68, 0.48);
+      animation: bubblePulse 1.2s infinite;
+    }
+
+    @keyframes bubblePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.028); }
+    }
+
+    .bubble-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.38rem;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      margin-bottom: 8px;
+    }
+
+    .bubble.alert .bubble-icon {
+      background: rgba(239, 68, 68, 0.3);
+      border-color: rgba(248, 113, 113, 0.65);
+    }
+
+    .bubble-name {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    .bubble-val {
+      font-size: 1.48rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .bubble-unit {
+      font-size: 0.73rem;
+      color: var(--accent);
+      font-weight: 600;
+      margin-top: 3px;
+    }
+
+    .bubble-tag {
+      margin-top: 8px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+    }
+
+    .bubble.alert .bubble-tag {
+      background: rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+
+    /* ================= PETA & GRAFIK ================= */
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 920px) {
+      .grid-main { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .panel-header h3 {
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    .coords-tag {
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: rgba(15, 23, 42, 0.85);
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    #map {
+      width: 100%;
+      height: 340px;
+      border-radius: 16px;
+      z-index: 1;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 340px;
+      width: 100%;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 22px;
+      padding: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* ================= OVERLAY BAHAYA LAYAR PENUH + BLUR ================= */
+    #emergencyOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at center, rgba(153, 27, 27, 0.45), rgba(4, 8, 18, 0.84));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      animation: fadeInOverlay 0.25s ease;
+    }
+
+    #emergencyOverlay.active {
+      display: flex;
+    }
+
+    @keyframes fadeInOverlay {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .emergency-card {
+      width: 100%;
+      max-width: 600px;
+      background: rgba(13, 20, 39, 0.84);
+      border: 2px solid rgba(239, 68, 68, 0.88);
+      border-radius: 32px;
+      padding: 34px 28px;
+      text-align: center;
+      box-shadow:
+        0 0 70px rgba(239, 68, 68, 0.55),
+        inset 0 1px 2px rgba(255, 255, 255, 0.18);
+      animation: cardPop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes cardPop {
+      from { transform: scale(0.9); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .emergency-badge {
+      display: inline-block;
+      padding: 6px 18px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.24);
+      border: 1px solid #f87171;
+      color: #fecaca;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+      animation: blinkText 1s infinite;
+    }
+
+    @keyframes blinkText {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .emergency-visual {
+      width: 176px;
+      height: 176px;
+      margin: 0 auto 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle, rgba(239, 68, 68, 0.34), rgba(239, 68, 68, 0.05));
+      border: 2px solid rgba(248, 113, 113, 0.55);
+      box-shadow: 0 0 40px rgba(239, 68, 68, 0.42);
+      animation: floatImg 2.2s ease-in-out infinite;
+    }
+
+    @keyframes floatImg {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+
+    .emergency-visual svg {
+      width: 118px;
+      height: 118px;
+    }
+
+    .emergency-title {
+      font-size: 1.9rem;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+      text-shadow: 0 2px 18px rgba(239, 68, 68, 0.65);
+    }
+
+    .emergency-desc {
+      font-size: 0.98rem;
+      color: #e2e8f0;
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+
+    .emergency-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .chip {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      background: rgba(239, 68, 68, 0.28);
+      border: 1px solid rgba(248, 113, 113, 0.6);
+      color: #ffffff;
+    }
+
+    .emergency-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn-dismiss {
+      background: rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      padding: 10px 22px;
+      border-radius: 999px;
+    }
+
+    .btn-dismiss:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    /* ================= MODAL ADMIN ================= */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 10000;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal {
+      background: #111930;
+      border: 1px solid #334155;
+      border-radius: 22px;
+      width: 100%;
+      max-width: 470px;
+      padding: 22px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal h3 {
+      margin-bottom: 14px;
+      color: var(--accent);
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #091021;
+      border: 1px solid #334155;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .btn-primary { background: #0284c7; color: #fff; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-ghost   { background: #1e293b; color: var(--muted); }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-top: 6px;
+    }
+
+    .btn-sim {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fecaca;
+      border: 1px solid rgba(239, 68, 68, 0.42);
+      font-size: 0.76rem;
+      padding: 8px 6px;
+    }
+
+    .btn-sim:hover {
+      background: rgba(239, 68, 68, 0.42);
+    }
+
+    .btn-sim-ok {
+      grid-column: span 3;
+      background: rgba(34, 197, 94, 0.2);
+      color: #bbf7d0;
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      font-size: 0.78rem;
+      padding: 8px;
+    }
+
+    .btn-sim-ok:hover {
+      background: rgba(34, 197, 94, 0.35);
+    }
+
+    @media (max-width: 640px) {
+      .slide { padding: 20px 18px; }
+      .slide-icon { display: none; }
+      .brand-title { font-size: 1.5rem; }
+      .emergency-title { font-size: 1.45rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- HEADER -->
+    <header>
+      <div class="brand">
+        <div class="brand-title">ARUNA-SAT</div>
+        <div class="brand-sub">Pemantauan Bencana Alam</div>
+        <div class="brand-univ">Universitas Muhammadiyah Malang</div>
+      </div>
+      <div class="controls">
+        <div class="status-pill">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">MENUNGGU ALAT...</span>
+        </div>
+        <button id="btnAudio" class="btn-audio" onclick="toggleAudio()">🔇 Suara Alarm: MATI</button>
+        <button class="btn-admin" onclick="openAdminModal()">🔒 Mode Admin</button>
+      </div>
+    </header>
+
+    <!-- SLIDER MODERN OTOMATIS -->
+    <section class="slider-wrapper" aria-label="Informasi Sistem ARUNA-SAT">
+      <div id="sliderTrack" class="slider-track">
+        <div class="slide slide-1">
+          <div class="slide-content">
+            <span class="slide-tag">Early Warning System • Real-Time</span>
+            <h2>Deteksi Dini Kebakaran Hutan &amp; Tanah Longsor</h2>
+            <p>Memantau 7 parameter lingkungan secara serentak menggunakan ESP32 dan protokol MQTT langsung ke dashboard pemantauan.</p>
+          </div>
+          <div class="slide-icon">🛰️</div>
+        </div>
+
+        <div class="slide slide-2">
+          <div class="slide-content">
+            <span class="slide-tag">Proteksi Otomatis • Layar Penuh Blur</span>
+            <h2>Peringatan Visual &amp; Suara Bahasa Indonesia</h2>
+            <p>Saat salah satu sensor mendeteksi bahaya (Api, Gas, Suhu Ekstrem, Tanah Jenuh, Pelat Hujan, atau Hujan Deras), layar langsung memunculkan peringatan penuh beserta gambar dan suara evakuasi.</p>
+          </div>
+          <div class="slide-icon">🚨</div>
+        </div>
+
+        <div class="slide slide-3">
+          <div class="slide-content">
+            <span class="slide-tag">Teknik Elektro • Universitas Muhammadiyah Malang</span>
+            <h2>Pelacakan Lokasi Interaktif &amp; GPS Live</h2>
+            <p>Dilengkapi peta lokasi unit ARUNA-SAT dengan pembaruan koordinat GPS langsung dari perangkat admin secara real-time.</p>
+          </div>
+          <div class="slide-icon">📍</div>
+        </div>
+      </div>
+
+      <button class="slider-arrow arrow-prev" onclick="moveSlide(-1)" aria-label="Slide sebelumnya">‹</button>
+      <button class="slider-arrow arrow-next" onclick="moveSlide(1)" aria-label="Slide berikutnya">›</button>
+
+      <div class="slider-nav">
+        <span class="slider-dot active" onclick="goToSlide(0)"></span>
+        <span class="slider-dot" onclick="goToSlide(1)"></span>
+        <span class="slider-dot" onclick="goToSlide(2)"></span>
+      </div>
+    </section>
+
+    <!-- STATUS BANNER -->
+    <div id="statusBanner">
+      <div>
+        <div id="bannerTitle" class="banner-title">✅ STATUS SISTEM: AMAN TERKENDALI</div>
+        <div id="bannerDetail" class="banner-sub">Menunggu paket data sensor dari unit utama...</div>
+      </div>
+      <div id="lastUpdate" class="banner-sub">Update terakhir: -</div>
+    </div>
+
+    <!-- 7 SENSOR GELEMBUNG SEJAJAR -->
+    <div class="section-label">
+      <h3>Parameter Sensor Real-Time</h3>
+      <span>7 Sensor Aktif • Sejajar</span>
+    </div>
+
+    <section class="bubbles-row">
+      <!-- 1. Suhu -->
+      <div id="cardSuhu" class="bubble">
+        <div class="bubble-icon">🌡️</div>
+        <div class="bubble-name">Suhu Udara</div>
+        <div id="valSuhu" class="bubble-val">--</div>
+        <div class="bubble-unit">°C (DHT22)</div>
+        <div id="tagSuhu" class="bubble-tag">AMAN</div>
+      </div>
+
+      <!-- 2. Kelembapan -->
+      <div id="cardLembap" class="bubble">
+        <div class="bubble-icon">💧</div>
+        <div class="bubble-name">Kelembapan</div>
+        <div id="valLembap" class="bubble-val">--</div>
+        <div class="bubble-unit">% RH</div>
+        <div id="tagLembap" class="bubble-tag">NORMAL</div>
+      </div>
+
+      <!-- 3. Gas MQ-2 -->
+      <div id="cardGas" class="bubble">
+        <div class="bubble-icon">💨</div>
+        <div class="bubble-name">Gas / Asap</div>
+        <div id="valGas" class="bubble-val">--</div>
+        <div class="bubble-unit">ADC (MQ-2)</div>
+        <div id="tagGas" class="bubble-tag">AMAN</div>
+      </div>
+
+      <!-- 4. Flame / Api -->
+      <div id="cardApi" class="bubble">
+        <div class="bubble-icon">🔥</div>
+        <div class="bubble-name">Deteksi Api</div>
+        <div id="valApi" class="bubble-val">NO</div>
+        <div class="bubble-unit">Flame DO</div>
+        <div id="tagApi" class="bubble-tag">AMAN</div>
+      </div>
+
+      <!-- 5. Tanah (Capacitive Soil Moisture) -->
+      <div id="cardTanah" class="bubble">
+        <div class="bubble-icon">🌱</div>
+        <div class="bubble-name">Kadar Tanah</div>
+        <div id="valTanah" class="bubble-val">--</div>
+        <div class="bubble-unit">ADC (≤ 1800 Jenuh)</div>
+        <div id="tagTanah" class="bubble-tag">AMAN</div>
+      </div>
+
+      <!-- 6. Pelat Hujan -->
+      <div id="cardPelat" class="bubble">
+        <div class="bubble-icon">🌧️</div>
+        <div class="bubble-name">Pelat Hujan</div>
+        <div id="valPelat" class="bubble-val">--</div>
+        <div class="bubble-unit">ADC (≤ 2000 Basah)</div>
+        <div id="tagPelat" class="bubble-tag">KERING</div>
+      </div>
+
+      <!-- 7. Rain Gauge -->
+      <div id="cardHujan" class="bubble">
+        <div class="bubble-icon">⛈️</div>
+        <div class="bubble-name">Curah Hujan</div>
+        <div id="valTip10" class="bubble-val">0</div>
+        <div class="bubble-unit">tip/10d • Tot: <span id="valTipTotal">0</span></div>
+        <div id="tagHujan" class="bubble-tag">AMAN</div>
+      </div>
+    </section>
+
+    <!-- PETA & GRAFIK -->
+    <section class="grid-main">
+      <div class="panel">
+        <div class="panel-header">
+          <h3>Peta Lokasi Unit ARUNA-SAT</h3>
+          <span id="coordsText" class="coords-tag">-7.92120, 112.59930</span>
+        </div>
+        <div id="map"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h3>Grafik Sensor Real-Time</h3>
+          <span class="coords-tag">Suhu • Gas • Tanah</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="sensorChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      ARUNA-SAT — Pemantauan Bencana Alam • Universitas Muhammadiyah Malang
+    </footer>
+  </div>
+
+  <!-- ================= OVERLAY BAHAYA LAYAR PENUH + BLUR ================= -->
+  <div id="emergencyOverlay" role="alertdialog" aria-modal="true">
+    <div class="emergency-card">
+      <div class="emergency-badge">⚠️ PERINGATAN DINI ARUNA-SAT ⚠️</div>
+      <div id="emergencyVisual" class="emergency-visual"></div>
+      <div id="emergencyTitle" class="emergency-title">TERDETEKSI BAHAYA!</div>
+      <div id="emergencyDesc" class="emergency-desc">Sensor mendeteksi kondisi berbahaya di sekitar lokasi alat.</div>
+      <div id="emergencyChips" class="emergency-chips"></div>
+      <div class="emergency-actions">
+        <button class="btn-dismiss" onclick="snoozeOverlay()">Tutup Sementara (15 detik)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL ADMIN ================= -->
+  <div id="adminModal" class="modal-overlay">
+    <div class="modal">
+      <h3>Panel Admin ARUNA-SAT</h3>
+
+      <div id="adminLoginBox">
+        <div class="field">
+          <label for="pinInput">Masukkan PIN Admin</label>
+          <input id="pinInput" type="password" placeholder="Masukkan 6 digit PIN" />
+        </div>
+        <div id="pinError" style="color:#ef4444; font-size:0.82rem; display:none; margin-bottom:8px;">PIN salah!</div>
+        <div class="modal-actions">
+          <button class="btn-primary" onclick="verifyPin()">Masuk Admin</button>
+          <button class="btn-ghost" onclick="closeAdminModal()">Tutup</button>
+        </div>
+      </div>
+
+      <div id="adminControlBox" style="display:none;">
+        <div class="field">
+          <label>Sinkronisasi GPS HP ke Peta</label>
+          <div class="modal-actions" style="margin-top:4px;">
+            <button id="btnLiveGps" class="btn-success" onclick="toggleLiveGPS()">📍 Aktifkan GPS Live HP</button>
+          </div>
+          <p id="gpsStatus" class="hint">Lokasi default: Universitas Muhammadiyah Malang (Kampus III).</p>
+        </div>
+
+        <div class="field">
+          <label for="manualLat">Latitude Manual</label>
+          <input id="manualLat" type="number" step="0.000001" value="-7.921200" />
+        </div>
+        <div class="field">
+          <label for="manualLng">Longitude Manual</label>
+          <input id="manualLng" type="number" step="0.000001" value="112.599300" />
+        </div>
+
+        <div class="field">
+          <label>Simulasi Pop-up Layar Penuh (Tes Demo)</label>
+          <div class="sim-grid">
+            <button class="btn-sim" onclick="simulasiBahaya('API')">🔥 Tes Api</button>
+            <button class="btn-sim" onclick="simulasiBahaya('GAS')">💨 Tes Gas</button>
+            <button class="btn-sim" onclick="simulasiBahaya('SUHU')">🌡️ Tes Suhu</button>
+            <button class="btn-sim" onclick="simulasiBahaya('TANAH')">⛰️ Tes Tanah</button>
+            <button class="btn-sim" onclick="simulasiBahaya('PELAT')">🌧️ Tes Pelat</button>
+            <button class="btn-sim" onclick="simulasiBahaya('HUJAN')">⛈️ Tes Hujan</button>
+            <button class="btn-sim-ok" onclick="simulasiBahaya('AMAN')">✅ Kembalikan Kondisi AMAN</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn-primary" onclick="applyManualCoords()">Simpan Lokasi</button>
+          <button class="btn-ghost" onclick="closeAdminModal()">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ================= 1. KONFIGURASI MQTT & BATAS SENSOR =================
+    const MQTT_URL    = "wss://broker.emqx.io:8084/mqtt";
+    const TOPIC_DATA  = "wrd_ews2026_948271x/unit_utama/data";
+    const TOPIC_STAT  = "wrd_ews2026_948271x/unit_utama/status";
+    const TOPIC_GPS   = "wrd_ews2026_948271x/unit_utama/gps";
+    const ADMIN_PIN   = "202694";
+
+    const DEFAULT_LAT = -7.9212;
+    const DEFAULT_LNG = 112.5993;
+
+    // Sinkron penuh dengan ESP32 (Capacitive Soil Moisture <= 1800)
+    const BATAS = {
+      suhu: 40.0,
+      gas: 900,
+      tanah: 1800,
+      pelat: 2000,
+      tip10: 2
+    };
+
+    let audioEnabled = false;
+    let lastVoiceMs = 0;
+    let isAdminUnlocked = false;
+    let gpsWatchId = null;
+    let overlaySnoozeUntil = 0;
+
+    // ================= 2. SLIDER OTOMATIS =================
+    let slideIndex = 0;
+    const totalSlides = 3;
+
+    function updateSlider() {
+      document.getElementById("sliderTrack").style.transform = `translateX(-${slideIndex * 100}%)`;
+      document.querySelectorAll(".slider-dot").forEach((dot, i) => {
+        dot.classList.toggle("active", i === slideIndex);
+      });
+    }
+
+    function moveSlide(step) {
+      slideIndex = (slideIndex + step + totalSlides) % totalSlides;
+      updateSlider();
+    }
+
+    function goToSlide(idx) {
+      slideIndex = idx;
+      updateSlider();
+    }
+
+    setInterval(() => moveSlide(1), 5000);
+
+    // ================= 3. GAMBAR SVG KHUSUS TIAP SENSOR =================
+    const HAZARD_VISUALS = {
+      API: {
+        title: "TERDETEKSI API / KEBAKARAN!",
+        desc: "Sensor api mendeteksi nyala api secara langsung di area pemantauan. Segera lakukan pemeriksaan dan penanganan awal!",
+        svg: `
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M60 12C60 12 88 38 88 68C88 86 75 102 60 102C45 102 32 86 32 68C32 54 41 42 46 35C46 44 51 48 54 48C51 35 60 12 60 12Z" fill="url(#fireOuter)"/>
+            <path d="M60 46C60 46 75 61 75 76C75 86 68 95 60 95C52 95 45 86 45 76C45 67 52 57 60 46Z" fill="url(#fireInner)"/>
+            <circle cx="60" cy="82" r="9" fill="#FEF08A"/>
+            <defs>
+              <linearGradient id="fireOuter" x1="60" y1="12" x2="60" y2="102" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FACC15"/>
+                <stop offset="0.5" stop-color="#F97316"/>
+                <stop offset="1" stop-color="#DC2626"/>
+              </linearGradient>
+              <linearGradient id="fireInner" x1="60" y1="46" x2="60" y2="95" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FEF08A"/>
+                <stop offset="1" stop-color="#FB923C"/>
+              </linearGradient>
+            </defs>
+          </svg>`
+      },
+      GAS: {
+        title: "TERDETEKSI GAS / ASAP BERBAHAYA!",
+        desc: "Sensor MQ-2 mendeteksi konsentrasi asap pekat atau gas mudah terbakar melewati batas aman. Hindari percikan api!",
+        svg: `
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M32 84H88C98 84 104 77 104 68C104 59 97 53 88 53C86 39 74 30 60 30C47 30 36 38 33 50C23 51 16 58 16 68C16 77 23 84 32 84Z" fill="url(#smokeGrad)" stroke="#FCA5A5" stroke-width="3"/>
+            <path d="M44 96C44 91 49 88 49 83" stroke="#F87171" stroke-width="4" stroke-linecap="round"/>
+            <path d="M60 100C60 94 65 90 65 84" stroke="#F87171" stroke-width="4" stroke-linecap="round"/>
+            <path d="M76 96C76 91 81 88 81 83" stroke="#F87171" stroke-width="4" stroke-linecap="round"/>
+            <text x="60" y="68" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="900">GAS!</text>
+            <defs>
+              <linearGradient id="smokeGrad" x1="60" y1="30" x2="60" y2="84" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#94A3B8"/>
+                <stop offset="1" stop-color="#475569"/>
+              </linearGradient>
+            </defs>
+          </svg>`
+      },
+      SUHU: {
+        title: "TERDETEKSI SUHU UDARA EKSTREM!",
+        desc: "Sensor DHT22 mencatat suhu udara melewati 40°C yang mengindikasikan panas ekstrem atau potensi titik kebakaran.",
+        svg: `
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="49" y="16" width="22" height="62" rx="11" fill="#1E293B" stroke="#F87171" stroke-width="4"/>
+            <circle cx="60" cy="86" r="20" fill="#DC2626" stroke="#FCA5A5" stroke-width="4"/>
+            <rect x="55" y="30" width="10" height="46" rx="5" fill="#EF4444"/>
+            <circle cx="60" cy="86" r="10" fill="#FDE047"/>
+            <path d="M84 30H94M84 44H98M84 58H94" stroke="#FACC15" stroke-width="4" stroke-linecap="round"/>
+          </svg>`
+      },
+      TANAH: {
+        title: "WASPADA TANAH JENUH / LONGSOR!",
+        desc: "Sensor kelembapan tanah kapasitif mendeteksi kadar air tanah sangat tinggi (jenuh) yang berisiko memicu tanah longsor.",
+        svg: `
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M14 96L42 36L64 56L106 96H14Z" fill="#78350F" stroke="#F59E0B" stroke-width="3"/>
+            <path d="M42 36L56 50L44 62L30 56L42 36Z" fill="#B45309"/>
+            <circle cx="76" cy="52" r="7" fill="#D97706"/>
+            <circle cx="88" cy="66" r="5" fill="#F59E0B"/>
+            <circle cx="96" cy="79" r="6" fill="#B45309"/>
+            <path d="M68 38L94 64" stroke="#F87171" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 6"/>
+            <path d="M14 98H106" stroke="#38BDF8" stroke-width="5" stroke-linecap="round"/>
+          </svg>`
+      },
+      PELAT: {
+        title: "TERDETEKSI AIR HUJAN!",
+        desc: "Sensor pelat hujan mendeteksi tetesan air hujan di lokasi alat. Pantau terus curah hujan dan kondisi kelembapan tanah.",
+        svg: `
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M32 62H88C97 62 104 55 104 47C104 39 98 33 90 32C87 20 76 13 62 13C49 13 38 22 35 34C24 35 16 42 16 50C16 57 23 62 32 62Z" fill="#334155" stroke="#7DD3FC" stroke-width="3.5"/>
+            <path d="M42 74C42 74 34 86 34 91C34 96 38 99 42 99C46 99 50 96 50 91C50 86 42 74 42 74Z" fill="#38BDF8"/>
+            <path d="M64 78C64 78 56 90 56 95C56 100 60 103 64 103C68 103 72 100 72 95C72 90 64 78 64 78Z" fill="#0EA5E9"/>
+            <path d="M84 72C84 72 78 82 78 86C78 90 81 93 84 93C87 93 90 90 90 86C90 82 84 72 84 72Z" fill="#7DD3FC"/>
+          </svg>`
+      },
+      HUJAN: {
+        title: "TERDETEKSI HUJAN DERAS!",
+        desc: "Sensor Rain Gauge mencatat intensitas curah hujan tinggi. Waspadai potensi banjir bandang dan tanah longsor di sekitar lokasi!",
+        svg: `
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M30 64H88C98 64 105 57 105 48C105 40 98 33 90 33C87 20 76 12 62 12C48 12 37 21 34 34C23 35 15 42 15 51C15 59 22 64 30 64Z" fill="#1E293B" stroke="#38BDF8" stroke-width="3.5"/>
+            <path d="M34 74L26 96M52 74L44 98M70 74L62 96M88 74L80 96" stroke="#38BDF8" stroke-width="5" stroke-linecap="round"/>
+            <path d="M62 40L52 60H62L56 78L74 54H63L69 40H62Z" fill="#FACC15"/>
+          </svg>`
+      }
+    };
+
+    function showEmergencyOverlay(triggers, detailChips) {
+      if (Date.now() < overlaySnoozeUntil) return;
+
+      let primaryKey = "PELAT";
+      if (triggers.includes("API")) primaryKey = "API";
+      else if (triggers.includes("GAS")) primaryKey = "GAS";
+      else if (triggers.includes("SUHU")) primaryKey = "SUHU";
+      else if (triggers.includes("TANAH")) primaryKey = "TANAH";
+      else if (triggers.includes("HUJAN DERAS")) primaryKey = "HUJAN";
+
+      const visual = HAZARD_VISUALS[primaryKey];
+      document.getElementById("emergencyVisual").innerHTML = visual.svg;
+      document.getElementById("emergencyTitle").textContent =
+        triggers.length > 1 ? `TERDETEKSI: ${triggers.join(" + ")}` : visual.title;
+      document.getElementById("emergencyDesc").textContent = visual.desc;
+
+      document.getElementById("emergencyChips").innerHTML =
+        detailChips.map(c => `<span class="chip">${c}</span>`).join("");
+
+      document.getElementById("emergencyOverlay").classList.add("active");
+    }
+
+    function hideEmergencyOverlay() {
+      document.getElementById("emergencyOverlay").classList.remove("active");
+    }
+
+    function snoozeOverlay() {
+      overlaySnoozeUntil = Date.now() + 15000;
+      hideEmergencyOverlay();
+    }
+
+    // ================= 4. PETA LEAFLET =================
+    const savedCoords = JSON.parse(localStorage.getItem("aruna_coords") || "null");
+    let currentLat = savedCoords ? savedCoords.lat : DEFAULT_LAT;
+    let currentLng = savedCoords ? savedCoords.lng : DEFAULT_LNG;
+
+    const map = L.map("map").setView([currentLat, currentLng], 16);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const marker = L.marker([currentLat, currentLng]).addTo(map)
+      .bindPopup("<b>ARUNA-SAT Unit Utama</b><br>Universitas Muhammadiyah Malang")
+      .openPopup();
+
+    const radiusCircle = L.circle([currentLat, currentLng], {
+      color: "#22c55e",
+      fillColor: "#22c55e",
+      fillOpacity: 0.18,
+      radius: 70
+    }).addTo(map);
+
+    function updateMapLocation(lat, lng, broadcast = false) {
+      currentLat = parseFloat(lat);
+      currentLng = parseFloat(lng);
+      marker.setLatLng([currentLat, currentLng]);
+      radiusCircle.setLatLng([currentLat, currentLng]);
+      map.panTo([currentLat, currentLng]);
+
+      document.getElementById("coordsText").textContent =
+        `${currentLat.toFixed(5)}, ${currentLng.toFixed(5)}`;
+      document.getElementById("manualLat").value = currentLat.toFixed(6);
+      document.getElementById("manualLng").value = currentLng.toFixed(6);
+
+      localStorage.setItem("aruna_coords", JSON.stringify({ lat: currentLat, lng: currentLng }));
+
+      if (broadcast && client && client.connected) {
+        client.publish(TOPIC_GPS, JSON.stringify({ lat: currentLat, lng: currentLng }), { retain: true });
+      }
+    }
+    updateMapLocation(currentLat, currentLng, false);
+
+    // ================= 5. GRAFIK LIVE CHART.JS =================
+    const ctx = document.getElementById("sensorChart").getContext("2d");
+    const sensorChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          { label: "Suhu (°C)", data: [], borderColor: "#f97316", tension: 0.35, yAxisID: "y1" },
+          { label: "Gas MQ-2 (ADC)", data: [], borderColor: "#ef4444", tension: 0.35, yAxisID: "y" },
+          { label: "Tanah (ADC)", data: [], borderColor: "#38bdf8", tension: 0.35, yAxisID: "y" }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: { legend: { labels: { color: "#e2e8f0" } } },
+        scales: {
+          x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "rgba(148,163,184,0.1)" } },
+          y: {
+            position: "left",
+            ticks: { color: "#94a3b8" },
+            grid: { color: "rgba(148,163,184,0.1)" },
+            title: { display: true, text: "ADC (Gas/Tanah)", color: "#94a3b8" }
+          },
+          y1: {
+            position: "right",
+            ticks: { color: "#f97316" },
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: "Suhu (°C)", color: "#f97316" }
+          }
+        }
+      }
+    });
+
+    function pushChart(suhu, gas, tanah) {
+      const waktu = new Date().toLocaleTimeString("id-ID", { hour12: false });
+      sensorChart.data.labels.push(waktu);
+      sensorChart.data.datasets[0].data.push(suhu);
+      sensorChart.data.datasets[1].data.push(gas);
+      sensorChart.data.datasets[2].data.push(tanah);
+
+      if (sensorChart.data.labels.length > 20) {
+        sensorChart.data.labels.shift();
+        sensorChart.data.datasets.forEach(ds => ds.data.shift());
+      }
+      sensorChart.update();
+    }
+
+    // ================= 6. SUARA ALARM BAHASA INDONESIA =================
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      const btn = document.getElementById("btnAudio");
+      if (audioEnabled) {
+        btn.textContent = "🔊 Suara Alarm: AKTIF";
+        btn.classList.add("active");
+        ucapkan("Sistem pemantauan bencana alam Aruna Sat aktif.");
+      } else {
+        btn.textContent = "🔇 Suara Alarm: MATI";
+        btn.classList.remove("active");
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function bunyikanBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ac = new AudioCtx();
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(920, ac.currentTime);
+        gain.gain.setValueAtTime(0.18, ac.currentTime);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start();
+        osc.stop(ac.currentTime + 0.38);
+      } catch (_) {}
+    }
+
+    function ucapkan(teks) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(teks);
+      utter.lang = "id-ID";
+      utter.rate = 1.0;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function picuAlarmSuara(daftarPemicu) {
+      if (!audioEnabled) return;
+      const now = Date.now();
+      if (now - lastVoiceMs < 7000) return;
+      lastVoiceMs = now;
+      bunyikanBeep();
+      ucapkan(`Peringatan bahaya! Sistem Aruna Sat mendeteksi ${daftarPemicu.join(" dan ")}. Harap segera waspada dan periksa lokasi.`);
+    }
+
+    // ================= 7. KONEKSI MQTT WEBSOCKET =================
+    const clientId = "WEB_ARUNA_" + Math.random().toString(16).slice(2, 10);
+    const client = mqtt.connect(MQTT_URL, { clientId, reconnectPeriod: 3000 });
+
+    function setOnlineBadge(online, label) {
+      document.getElementById("statusDot").classList.toggle("online", online);
+      document.getElementById("statusText").textContent = label;
+    }
+
+    client.on("connect", () => {
+      client.subscribe([TOPIC_DATA, TOPIC_STAT, TOPIC_GPS]);
+      setOnlineBadge(false, "BROKER SIAP (CEK ALAT)");
+    });
+
+    client.on("offline", () => setOnlineBadge(false, "KONEKSI TERPUTUS"));
+
+    client.on("message", (topic, message) => {
+      const raw = message.toString();
+
+      if (topic === TOPIC_STAT) {
+        const isOnline = raw.trim().toUpperCase() === "ONLINE";
+        setOnlineBadge(isOnline, isOnline ? "ALAT ONLINE" : "ALAT OFFLINE");
+        return;
+      }
+
+      if (topic === TOPIC_GPS) {
+        try {
+          const gps = JSON.parse(raw);
+          if (typeof gps.lat === "number" && typeof gps.lng === "number") {
+            updateMapLocation(gps.lat, gps.lng, false);
+          }
+        } catch (_) {}
+        return;
+      }
+
+      if (topic === TOPIC_DATA) {
+        try {
+          const d = JSON.parse(raw);
+          setOnlineBadge(true, "ALAT ONLINE");
+          renderSensorData(d);
+        } catch (err) {
+          console.error("Format JSON tidak valid:", err);
+        }
+      }
+    });
+
+    // ================= 8. RENDER 7 BUBBLE & POP-UP LAYAR PENUH =================
+    function toBool(v) {
+      return v === true || v === "true" || v === 1 || v === "1";
+    }
+
+    function renderSensorData(d) {
+      const suhu   = parseFloat(d.suhu) || 0;
+      const lembap = parseFloat(d.lembap) || 0;
+      const gas    = Number(d.gas) || 0;
+      const api    = toBool(d.api);
+      const tanah  = Number(d.tanah) || 0;
+      const pelat  = Number(d.pelat) || 0;
+      const tip    = Number(d.tip) || 0;
+      const tip10  = Number(d.tip10) || 0;
+
+      document.getElementById("valSuhu").textContent     = suhu.toFixed(1);
+      document.getElementById("valLembap").textContent   = lembap.toFixed(1);
+      document.getElementById("valGas").textContent      = gas;
+      document.getElementById("valApi").textContent      = api ? "YA!" : "NO";
+      document.getElementById("valTanah").textContent    = tanah;
+      document.getElementById("valPelat").textContent    = pelat;
+      document.getElementById("valTip10").textContent    = tip10;
+      document.getElementById("valTipTotal").textContent = tip;
+
+      const errSuhu  = suhu >= BATAS.suhu;
+      const errGas   = gas >= BATAS.gas;
+      const errApi   = api;
+      const errTanah = tanah <= BATAS.tanah;
+      const errPelat = pelat <= BATAS.pelat;
+      const errTip   = tip10 >= BATAS.tip10;
+
+      setBubbleState("cardSuhu",  "tagSuhu",  errSuhu,  "PANAS!", "AMAN");
+      setBubbleState("cardGas",   "tagGas",   errGas,   "ASAP!",  "AMAN");
+      setBubbleState("cardApi",   "tagApi",   errApi,   "API!",   "AMAN");
+      setBubbleState("cardTanah", "tagTanah", errTanah, "JENUH!", "AMAN");
+      setBubbleState("cardPelat", "tagPelat", errPelat, "BASAH!", "KERING");
+      setBubbleState("cardHujan", "tagHujan", errTip,   "DERAS!", "AMAN");
+
+      const triggers = [];
+      const chips = [];
+
+      if (errApi)   { triggers.push("API");          chips.push("🔥 Api: TERDETEKSI"); }
+      if (errGas)   { triggers.push("GAS");          chips.push(`💨 Gas MQ-2: ${gas} ADC`); }
+      if (errSuhu)  { triggers.push("SUHU");         chips.push(`🌡️ Suhu: ${suhu.toFixed(1)} °C`); }
+      if (errTanah) { triggers.push("TANAH");        chips.push(`⛰️ Tanah Jenuh: ${tanah} ADC`); }
+      if (errTip)   { triggers.push("HUJAN DERAS");  chips.push(`⛈️ Curah Hujan: ${tip10} tip/10d`); }
+      if (errPelat) { triggers.push("PELAT HUJAN");  chips.push(`🌧️ Pelat Hujan Basah: ${pelat} ADC`); }
+
+      const adaBahaya = triggers.length > 0 || toBool(d.bahaya);
+      const banner = document.getElementById("statusBanner");
+      const title  = document.getElementById("bannerTitle");
+      const detail = document.getElementById("bannerDetail");
+
+      banner.classList.toggle("danger", adaBahaya);
+
+      if (adaBahaya) {
+        const labelGabungan = triggers.length > 0 ? triggers.join(" + ") : (d.pemicu || "BAHAYA");
+        title.textContent  = `⚠️ PERINGATAN BAHAYA: ${labelGabungan}`;
+        detail.textContent = "Terdeteksi parameter melewati batas aman. Periksa kondisi lokasi segera.";
+        radiusCircle.setStyle({ color: "#ef4444", fillColor: "#ef4444" });
+        marker.setPopupContent(`<b>ARUNA-SAT — BAHAYA!</b><br>Terdeteksi: ${labelGabungan}`);
+
+        showEmergencyOverlay(triggers.length ? triggers : ["API"], chips.length ? chips : [labelGabungan]);
+        picuAlarmSuara(triggers.length ? triggers : [labelGabungan]);
+      } else {
+        title.textContent  = "✅ STATUS SISTEM: AMAN TERKENDALI";
+        detail.textContent = "Seluruh 7 parameter sensor berada dalam kondisi normal.";
+        radiusCircle.setStyle({ color: "#22c55e", fillColor: "#22c55e" });
+        marker.setPopupContent(`<b>ARUNA-SAT — AMAN</b><br>Suhu: ${suhu}°C | Gas: ${gas} | Tip: ${tip}`);
+        overlaySnoozeUntil = 0;
+        hideEmergencyOverlay();
+      }
+
+      document.getElementById("lastUpdate").textContent =
+        "Update terakhir: " + new Date().toLocaleTimeString("id-ID", { hour12: false });
+
+      pushChart(suhu, gas, tanah);
+    }
+
+    function setBubbleState(cardId, tagId, isAlert, alertText, okText) {
+      document.getElementById(cardId).classList.toggle("alert", isAlert);
+      document.getElementById(tagId).textContent = isAlert ? alertText : okText;
+    }
+
+    // ================= 9. PANEL ADMIN, GPS LIVE & SIMULASI =================
+    function openAdminModal() {
+      document.getElementById("adminModal").classList.add("open");
+      document.getElementById("pinError").style.display = "none";
+      document.getElementById("pinInput").value = "";
+      document.getElementById("adminLoginBox").style.display   = isAdminUnlocked ? "none" : "block";
+      document.getElementById("adminControlBox").style.display = isAdminUnlocked ? "block" : "none";
+    }
+
+    function closeAdminModal() {
+      document.getElementById("adminModal").classList.remove("open");
+    }
+
+    function verifyPin() {
+      if (document.getElementById("pinInput").value.trim() === ADMIN_PIN) {
+        isAdminUnlocked = true;
+        document.getElementById("adminLoginBox").style.display = "none";
+        document.getElementById("adminControlBox").style.display = "block";
+      } else {
+        document.getElementById("pinError").style.display = "block";
+      }
+    }
+
+    function toggleLiveGPS() {
+      const btn = document.getElementById("btnLiveGps");
+      const info = document.getElementById("gpsStatus");
+
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+        btn.textContent = "📍 Aktifkan GPS Live HP";
+        info.textContent = "GPS Live dihentikan.";
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        info.textContent = "Browser tidak mendukung GPS.";
+        return;
+      }
+
+      info.textContent = "Mencari sinyal GPS HP...";
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          updateMapLocation(latitude, longitude, true);
+          btn.textContent = "⏹️ Hentikan GPS Live";
+          info.textContent = `GPS aktif (±${Math.round(accuracy)} m) & tersinkron ke semua perangkat.`;
+        },
+        (err) => {
+          info.textContent = `Gagal akses GPS (${err.message}). Pastikan izin lokasi & HTTPS aktif.`;
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+
+    function applyManualCoords() {
+      const lat = parseFloat(document.getElementById("manualLat").value);
+      const lng = parseFloat(document.getElementById("manualLng").value);
+      if (!isNaN(lat) && !isNaN(lng)) {
+        updateMapLocation(lat, lng, true);
+        document.getElementById("gpsStatus").textContent = "Koordinat manual disimpan & disiarkan.";
+      }
+    }
+
+    // Simulasi cepat untuk cek tampilan layar penuh & gambar tiap sensor
+    function simulasiBahaya(jenis) {
+      closeAdminModal();
+      overlaySnoozeUntil = 0;
+      const sample = {
+        suhu: "30.5",
+        lembap: "70.0",
+        gas: 320,
+        api: false,
+        tanah: 2850,
+        pelat: 4095,
+        tip: 1,
+        tip10: 0,
+        bahaya: jenis !== "AMAN"
+      };
+      if (jenis === "API")   sample.api = true;
+      if (jenis === "GAS")   sample.gas = 1450;
+      if (jenis === "SUHU")  sample.suhu = "45.8";
+      if (jenis === "TANAH") sample.tanah = 1350;
+      if (jenis === "PELAT") sample.pelat = 1100;
+      if (jenis === "HUJAN") sample.tip10 = 4;
+      renderSensorData(sample);
+    }
+  </script>
+</body>
+</html>
